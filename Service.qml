@@ -123,6 +123,24 @@ Item {
     unreadBySession = next
   }
 
+  // Drop unread marks and notifications for sessions that no longer exist
+  // (deleted/cleaned-up sessions would otherwise leave phantom badge counts
+  // that can never be cleared, since there is no row to click).
+  function pruneStaleState() {
+    var live = ({})
+    for (var i = 0; i < sessions.length; i++) live[String(sessions[i].key)] = true
+    var nextUnread = Object.assign({}, unreadBySession)
+    var changed = false
+    for (var ukey in nextUnread) {
+      if (!live[ukey]) { delete nextUnread[ukey]; changed = true }
+    }
+    if (changed) unreadBySession = nextUnread
+    var staleTitles = Object.keys(notificationTitles)
+    for (var j = 0; j < staleTitles.length; j++) {
+      if (!live[staleTitles[j]]) dismissNotificationFor(staleTitles[j])
+    }
+  }
+
   function sendCommand(command) {
     if (!bridge.running || !bridge.stdinEnabled) return false
     bridge.write(JSON.stringify(command) + "\n")
@@ -245,6 +263,7 @@ Item {
     if (msg.type === "sessions") {
       sessions = Array.isArray(msg.sessions) ? msg.sessions : []
       activeCount = Number(msg.activeCount) || 0
+      pruneStaleState()
       reconcileSelection()
       return
     }
