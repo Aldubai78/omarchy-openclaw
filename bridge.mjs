@@ -130,9 +130,18 @@ async function resolveSecretRefToken(ref, config) {
     }
     return value.trim();
   } catch (error) {
+    // F-2 hardening (review A): never relay raw error text — a resolver error
+    // could in principle embed a secret value. Redact high-entropy runs
+    // (32+ chars of token-alphabet) before logging; keep the ref label and
+    // error code for diagnostics.
+    const code = typeof error?.code === "string" ? ` (${error.code})` : "";
+    const safeMessage = String(error?.message ?? error ?? "").replace(
+      /[A-Za-z0-9+/_=-]{32,}/g,
+      "[redacted]",
+    );
     console.error(
-      `[openclaw] SecretRef resolution failed for ${ref.source}:${ref.provider}:${ref.id}:`,
-      truncate(error?.message ?? error),
+      `[openclaw] SecretRef resolution failed for ${ref.source}:${ref.provider}:${ref.id}${code}:`,
+      truncate(safeMessage),
     );
     return null;
   }
@@ -154,9 +163,12 @@ async function loadGatewayConfig() {
     ["gateway.auth.token", auth.token],
   ];
   for (const [label, candidate] of candidates) {
-    if (typeof candidate === "string" && candidate.trim()) {
-      token = candidate.trim();
-      break;
+    if (typeof candidate === "string") {
+      if (candidate.trim()) {
+        token = candidate.trim();
+        break;
+      }
+      continue; // empty/whitespace string: fall through silently (pre-patch parity)
     }
     if (candidate && typeof candidate === "object") {
       const resolved = await resolveSecretRefToken(candidate, config);
@@ -165,6 +177,15 @@ async function loadGatewayConfig() {
         break;
       }
       console.error(`[openclaw] skipping ${label}: SecretRef unresolved`);
+      continue;
+    }
+    if (candidate) {
+      // F-1 fix (review A): truthy non-string, non-object candidates (e.g.
+      // number/boolean from a malformed config) used to be dropped silently.
+      // Still unsupported — but now loud, per the warn-don't-stringify rule.
+      console.error(
+        `[openclaw] skipping ${label}: unsupported token candidate type (${typeof candidate})`,
+      );
     }
   }
   return { url, token, configPath };
