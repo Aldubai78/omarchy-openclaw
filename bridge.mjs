@@ -62,7 +62,83 @@ function truncate(value, max = 512) {
 
 // ---------------------------------------------------------------- config
 
-function loadGatewayConfig() {
+// LOCAL PATCH (SecretRef auth fix, 2026-12-26): OpenClaw may store the gateway
+// token as a SecretRef object ({source, provider, id}) rather than plaintext.
+// The original String() coercion sent "[object Object]" and the gateway answered
+// token_mismatch. Resolve SecretRefs via OpenClaw's own SDK resolver (the same
+// code path the CLI/TUI use). Resolved values are never logged.
+function findOpenClawSdkFile() {
+  const roots = [];
+  if (process.env.OC_OPENCLAW_ROOT) roots.push(process.env.OC_OPENCLAW_ROOT);
+  roots.push(
+    path.join(HOME, ".local", "lib", "node_modules", "openclaw"),
+    path.join(HOME, ".npm-global", "lib", "node_modules", "openclaw"),
+    "/usr/lib/node_modules/openclaw",
+    "/usr/local/lib/node_modules/openclaw",
+  );
+  const nvmVersions = path.join(HOME, ".nvm", "versions", "node");
+  try {
+    for (const v of fs.readdirSync(nvmVersions)) {
+      roots.push(path.join(nvmVersions, v, "lib", "node_modules", "openclaw"));
+    }
+  } catch {
+    // no nvm install present
+  }
+  for (const root of roots) {
+    const file = path.join(root, "dist", "plugin-sdk", "secret-ref-runtime.js");
+    if (fs.existsSync(file)) return file;
+  }
+  return null;
+}
+
+async function resolveSecretRefToken(ref, config) {
+  if (
+    !ref ||
+    typeof ref !== "object" ||
+    typeof ref.source !== "string" ||
+    typeof ref.id !== "string"
+  ) {
+    return null; // not a SecretRef object
+  }
+  const sdkFile = findOpenClawSdkFile();
+  if (!sdkFile) {
+    console.error(
+      "[openclaw] SecretRef resolution unavailable: OpenClaw SDK not found (set OC_OPENCLAW_ROOT to override)",
+    );
+    return null;
+  }
+  try {
+    const { pathToFileURL } = await import("node:url");
+    const sdk = await import(pathToFileURL(sdkFile).href);
+    const map = await sdk.resolveSecretRefValues([ref], {
+      config,
+      env: process.env,
+      cache: {},
+    });
+    if (map.size !== 1) {
+      console.error(
+        `[openclaw] SecretRef ${ref.source}:${ref.provider}:${ref.id} resolved to ${map.size} values (expected 1)`,
+      );
+      return null;
+    }
+    const value = [...map.values()][0];
+    if (typeof value !== "string" || !value.trim()) {
+      console.error(
+        `[openclaw] SecretRef ${ref.source}:${ref.provider}:${ref.id} resolved to a non-string or empty value`,
+      );
+      return null;
+    }
+    return value.trim();
+  } catch (error) {
+    console.error(
+      `[openclaw] SecretRef resolution failed for ${ref.source}:${ref.provider}:${ref.id}:`,
+      truncate(error?.message ?? error),
+    );
+    return null;
+  }
+}
+
+async function loadGatewayConfig() {
   const configPath =
     process.env.OPENCLAW_CONFIG_PATH || path.join(HOME, ".openclaw", "openclaw.json");
   const config = readJson(configPath, {});
@@ -71,9 +147,26 @@ function loadGatewayConfig() {
   const url = String(
     process.env.OC_GATEWAY_URL || remote.url || config?.gateway?.url || "ws://127.0.0.1:18789",
   ).trim();
-  const token = String(
-    process.env.OC_GATEWAY_TOKEN || remote.token || auth.token || "",
-  ).trim();
+  let token = "";
+  const candidates = [
+    ["OC_GATEWAY_TOKEN", process.env.OC_GATEWAY_TOKEN],
+    ["gateway.remote.token", remote.token],
+    ["gateway.auth.token", auth.token],
+  ];
+  for (const [label, candidate] of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) {
+      token = candidate.trim();
+      break;
+    }
+    if (candidate && typeof candidate === "object") {
+      const resolved = await resolveSecretRefToken(candidate, config);
+      if (resolved) {
+        token = resolved;
+        break;
+      }
+      console.error(`[openclaw] skipping ${label}: SecretRef unresolved`);
+    }
+  }
   return { url, token, configPath };
 }
 
@@ -343,7 +436,7 @@ async function connect() {
   connected = false;
   emit({ type: "status", status: "connecting" });
 
-  const config = loadGatewayConfig();
+  const config = await loadGatewayConfig();
   if (!config.url) {
     emit({ type: "error", message: "Aucune URL de gateway OpenClaw configurée." });
     scheduleReconnect(15000);
