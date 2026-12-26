@@ -57,6 +57,7 @@ Item {
   readonly property int maxSessions: Math.max(3, Math.min(100, parseInt(String(setting("maxSessions", 20)), 10) || 20))
   readonly property int refreshIntervalSec: Math.max(15, Math.min(600, parseInt(String(setting("refreshIntervalSec", 60)), 10) || 60))
   readonly property bool notificationsEnabled: setting("notifications", true) !== false
+  readonly property bool notificationSoundEnabled: setting("notificationSound", true) !== false
   readonly property bool mainOnly: setting("mainConversationsOnly", false) === true
 
   readonly property var selectedSession: {
@@ -367,6 +368,7 @@ Item {
     ])
     notifier.command = command
     notifier.running = true
+    if (notificationSoundEnabled) dingProcess.running = true
   }
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
@@ -448,6 +450,18 @@ Item {
   Process {
     id: dismissProcess
     onExited: root.drainDismissals()
+  }
+
+  Process {
+    id: dingProcess
+    command: [
+      "sh", "-c",
+      'for f in /usr/share/sounds/freedesktop/stereo/bell.oga /usr/share/sounds/freedesktop/stereo/message.oga; do [ -f "$f" ] && exec pw-play "$f"; done'
+    ]
+    running: false
+    onExited: function(exitCode) {
+      if (exitCode !== 0) console.warn("openclaw ding sound failed", exitCode)
+    }
   }
 
   Process {

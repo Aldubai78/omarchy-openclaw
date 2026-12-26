@@ -34,6 +34,7 @@ Panel {
 
   readonly property var settingsRows: [
     { key: "notifications", label: strings.t("settings.notifications"), type: "bool", defaultValue: true },
+    { key: "notificationSound", label: strings.t("settings.notificationSound"), type: "bool", defaultValue: true },
     { key: "mainConversationsOnly", label: strings.t("settings.mainOnly"), type: "bool", defaultValue: false },
     { key: "maxSessions", label: strings.t("settings.maxSessions"), type: "choice", defaultValue: 20, options: [10, 20, 30, 50, 100] },
     { key: "refreshIntervalSec", label: strings.t("settings.refresh"), type: "choice", defaultValue: 60, options: [30, 60, 120, 300] },

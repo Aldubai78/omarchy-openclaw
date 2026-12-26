@@ -28,6 +28,7 @@
   "settings.title": "OpenClaw settings",
   "settings.hint": "↑↓ to move · Enter to change · Esc to close",
   "settings.notifications": "Desktop notifications",
+  "settings.notificationSound": "Notification sound",
   "settings.mainOnly": "Only main conversations",
   "settings.maxSessions": "Sessions shown",
   "settings.refresh": "Fallback refresh (seconds)",

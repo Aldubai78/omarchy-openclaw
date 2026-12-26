@@ -28,6 +28,7 @@
   "settings.title": "Paramètres OpenClaw",
   "settings.hint": "↑↓ pour naviguer · Entrée pour modifier · Échap pour fermer",
   "settings.notifications": "Notifications desktop",
+  "settings.notificationSound": "Son de notification",
   "settings.mainOnly": "Uniquement les conversations principales",
   "settings.maxSessions": "Sessions affichées",
   "settings.refresh": "Rafraîchissement de secours (secondes)",

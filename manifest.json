@@ -30,6 +30,7 @@
       "gatewayUrl": "",
       "gatewayToken": "",
       "notifications": true,
+      "notificationSound": true,
       "mainConversationsOnly": false,
       "maxSessions": 20,
       "refreshIntervalSec": 60,
@@ -54,6 +55,12 @@
         "key": "notifications",
         "type": "boolean",
         "label": "Notify when an agent finishes",
+        "defaultValue": true
+      },
+      {
+        "key": "notificationSound",
+        "type": "boolean",
+        "label": "Play a ding sound when an agent finishes",
         "defaultValue": true
       },
       {
