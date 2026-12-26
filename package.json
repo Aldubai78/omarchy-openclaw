@@ -9,6 +9,6 @@
     "node": ">=22.19.0"
   },
   "dependencies": {
-    "@openclaw/gateway-client": "2026.10.5"
+    "@openclaw/gateway-client": "^2026.12.8"
   }
 }
