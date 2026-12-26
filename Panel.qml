@@ -407,7 +407,7 @@ Panel {
     tooltipText: root.tooltipText()
     active: service.activeCount > 0 || service.unread > 0
     onPressed: function(buttonCode) {
-      if (buttonCode === Qt.RightButton) root.openPanel("input")
+      if (buttonCode === Qt.RightButton) browserProcess.running = true
       else if (buttonCode === Qt.MiddleButton) service.refresh()
       else root.togglePanel("sessions")
     }
@@ -1344,6 +1344,15 @@ Panel {
     id: settingsProcess
     onExited: function(exitCode) {
       if (exitCode !== 0) console.warn("openclaw settings update failed", exitCode)
+    }
+  }
+
+  Process {
+    id: browserProcess
+    command: ["xdg-open", "http://192.168.1.122:18789"]
+    running: false
+    onExited: function(exitCode) {
+      if (exitCode !== 0) console.warn("openclaw browser open failed", exitCode)
     }
   }
 }

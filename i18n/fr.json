@@ -47,7 +47,7 @@
   "help.settings": "Ouvrir les paramètres",
   "help.help": "Afficher cette aide",
   "help.close": "Fermer le menu ou le panneau",
-  "help.rightClick": "Ouvrir OpenClaw prêt à écrire",
+  "help.rightClick": "Ouvrir la page de chat OpenClaw dans le navigateur",
   "help.global": "Ouvrir/fermer OpenClaw depuis n'importe où",
   "panel.active": { "one": "%1 actif", "other": "%1 actifs" },
   "panel.unread": { "one": "%1 non lu", "other": "%1 non lus" },
