@@ -107,43 +107,54 @@ async function resolveSecretRefToken(ref, config) {
     );
     return null;
   }
+  // Round-2 hardening: warnings never include ref.id or raw SDK error text —
+  // a resolver error could embed secret material and regex redaction is
+  // bypassable (short or dotted secrets). Diagnostics keep source:provider,
+  // the error code, and the error name only. Import + resolve are bounded by
+  // a timeout so a hanging resolver cannot stall the bridge forever.
+  const RESOLVE_TIMEOUT_MS = 5000;
+  let timeout;
   try {
-    const { pathToFileURL } = await import("node:url");
-    const sdk = await import(pathToFileURL(sdkFile).href);
-    const map = await sdk.resolveSecretRefValues([ref], {
-      config,
-      env: process.env,
-      cache: {},
-    });
+    const map = await Promise.race([
+      (async () => {
+        const { pathToFileURL } = await import("node:url");
+        const sdk = await import(pathToFileURL(sdkFile).href);
+        return sdk.resolveSecretRefValues([ref], {
+          config,
+          env: process.env,
+          cache: {},
+        });
+      })(),
+      new Promise((_, reject) => {
+        timeout = setTimeout(
+          () => reject(new Error(`resolver timeout after ${RESOLVE_TIMEOUT_MS}ms`)),
+          RESOLVE_TIMEOUT_MS,
+        );
+      }),
+    ]);
     if (map.size !== 1) {
       console.error(
-        `[openclaw] SecretRef ${ref.source}:${ref.provider}:${ref.id} resolved to ${map.size} values (expected 1)`,
+        `[openclaw] SecretRef ${ref.source}:${ref.provider} resolved to ${map.size} values (expected 1)`,
       );
       return null;
     }
     const value = [...map.values()][0];
     if (typeof value !== "string" || !value.trim()) {
       console.error(
-        `[openclaw] SecretRef ${ref.source}:${ref.provider}:${ref.id} resolved to a non-string or empty value`,
+        `[openclaw] SecretRef ${ref.source}:${ref.provider} resolved to a non-string or empty value`,
       );
       return null;
     }
     return value.trim();
   } catch (error) {
-    // F-2 hardening (review A): never relay raw error text — a resolver error
-    // could in principle embed a secret value. Redact high-entropy runs
-    // (32+ chars of token-alphabet) before logging; keep the ref label and
-    // error code for diagnostics.
     const code = typeof error?.code === "string" ? ` (${error.code})` : "";
-    const safeMessage = String(error?.message ?? error ?? "").replace(
-      /[A-Za-z0-9+/_=-]{32,}/g,
-      "[redacted]",
-    );
+    const name = typeof error?.name === "string" ? error.name : "Error";
     console.error(
-      `[openclaw] SecretRef resolution failed for ${ref.source}:${ref.provider}:${ref.id}${code}:`,
-      truncate(safeMessage),
+      `[openclaw] SecretRef resolution failed for ${ref.source}:${ref.provider}${code} (${name})`,
     );
     return null;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -168,9 +179,12 @@ async function loadGatewayConfig() {
         token = candidate.trim();
         break;
       }
-      continue; // empty/whitespace string: fall through silently (pre-patch parity)
+      continue; // empty/whitespace string: not usable — fall through to the next candidate (deliberate deviation from main, which short-circuits to an empty token)
     }
-    if (candidate && typeof candidate === "object") {
+    // Round-2: arrays are not SecretRefs — route them to the loud
+    // unsupported-candidate warning below instead of a misleading
+    // "SecretRef unresolved" message.
+    if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
       const resolved = await resolveSecretRefToken(candidate, config);
       if (resolved) {
         token = resolved;

@@ -32,6 +32,23 @@ The patch:
 **Commit:** `4b7c8f8`
 `2026.10.5` → `^2026.12.8` (package.json + lockfile) to match the gateway version.
 
+## Round-2 review hardening (v2.1, 2026-12-26)
+- Arrays are no longer misrouted into the SecretRef path; they get the loud
+  unsupported-candidate warning (review A2 finding).
+- Warnings never include `ref.id` or raw SDK error text; diagnostics keep
+  `source:provider`, error code, and error name only. Regex redaction was
+  bypassable (short/dotted secrets) — removed in favor of not relaying messages
+  (review B2 findings F1/F2).
+- SDK import + resolution bounded by a 5s timeout; on timeout the bridge warns
+  and falls through to the next candidate / empty token instead of hanging
+  (review B2 finding F3).
+- Whitespace-only string candidates deliberately fall through to the next
+  candidate; upstream main short-circuits to an empty token. Documented
+  deviation (review A2 finding).
+- Accepted risk (review B2 finding F4): importing OpenClaw's SDK executes it
+  with `process.env` access. `OC_OPENCLAW_ROOT` and install roots are trusted
+  configuration; a malicious SDK is out of scope for this patch.
+
 ## Re-applying after a plugin update
 1. Update the plugin to the new upstream release (Omarchy plugin update).
 2. In this directory:
