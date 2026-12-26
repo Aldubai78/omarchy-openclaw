@@ -295,7 +295,7 @@ Item {
     var addUnread = key !== selectedKey || !panelOpen
     if (addUnread) {
       var next = Object.assign({}, unreadBySession)
-      next[key] = Number(next[key] || 0) + 1
+      next[key] = 1 // mark unread; the badge counts sessions with unread, not messages per session
       unreadBySession = next
     }
     finished(session, preview)
