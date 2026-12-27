@@ -30,6 +30,7 @@ Panel {
   property bool helpOpen: false
   property int settingsCursor: 0
   property bool editingChatUrl: false
+  property real lastEditExit: 0
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
@@ -258,17 +259,20 @@ Panel {
     settingsOpen = true
     helpOpen = false
     settingsCursor = 0
+    editingChatUrl = false
     input.focus = false
     Qt.callLater(function() { catcher.forceActiveFocus() })
   }
 
   function closeSettings() {
     settingsOpen = false
+    editingChatUrl = false
     focusSectionNow("sessions")
   }
 
   function toggleHelp() {
     helpOpen = !helpOpen
+    editingChatUrl = false
     if (helpOpen) {
       settingsOpen = false
       input.focus = false
@@ -304,6 +308,9 @@ Panel {
       persistSetting(row.key, options[(position + 1) % options.length])
     }
     if (row.type === "string") {
+      // Debounce: a fast second Enter right after commit/cancel (catcher focus
+      // restore) must not immediately re-enter edit mode.
+      if (Date.now() - root.lastEditExit < 300) return
       root.editingChatUrl = row.key === "chatUrl"
       return
     }
@@ -314,6 +321,7 @@ Panel {
   // gate — this just keeps the displayed value honest).
   function commitChatUrlEdit(text) {
     root.editingChatUrl = false
+    root.lastEditExit = Date.now()
     var v = String(text || "").trim()
     if (v === "" || /^https?:\/\//i.test(v)) persistSetting("chatUrl", v)
     Qt.callLater(function() { catcher.forceActiveFocus() })
@@ -321,6 +329,7 @@ Panel {
 
   function cancelChatUrlEdit() {
     root.editingChatUrl = false
+    root.lastEditExit = Date.now()
     Qt.callLater(function() { catcher.forceActiveFocus() })
   }
 
@@ -366,6 +375,7 @@ Panel {
       pendingFocus = "sessions"
       settingsOpen = false
       helpOpen = false
+      editingChatUrl = false
       syncSessionCursor()
       Qt.callLater(function() {
         if (focusSection === "input") input.forceActiveFocus()
@@ -374,6 +384,7 @@ Panel {
     } else {
       settingsOpen = false
       helpOpen = false
+      editingChatUrl = false
       input.focus = false
     }
   }
@@ -523,7 +534,11 @@ Panel {
     FocusCatcher {
       id: catcher
       anchors.fill: parent
-      blocked: root.focusSection === "input" && !root.settingsOpen && !root.helpOpen
+      // Blocked while the message input is focused (normal nav must not steal
+      // keys), and while the chat URL editor is open (modal edit: the TextInput
+      // owns keys; F1/Tab are swallowed by the editor itself, everything else
+      // passes through unaccepted).
+      blocked: (root.focusSection === "input" && !root.settingsOpen && !root.helpOpen) || root.editingChatUrl
       onHelpRequested: root.toggleHelp()
       onCloseRequested: {
         if (root.helpOpen) {
@@ -1212,14 +1227,6 @@ Panel {
                 Keys.priority: Keys.BeforeItem
                 onAccepted: root.submit()
                 Keys.onPressed: function(event) {
-                  if (root.editingChatUrl) {
-                    // Modal edit: swallow focus-cycling keys, pass everything
-                    // else through to the focused TextInput (Enter/Esc handled
-                    // there; unaccepted keys keep flowing down the chain).
-                    if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab || event.key === Qt.Key_F1)
-                      event.accepted = true
-                    return
-                  }
                   if (event.key === Qt.Key_F1) {
                     root.toggleHelp()
                     event.accepted = true
@@ -1367,7 +1374,23 @@ Panel {
                   anchors.verticalCenter: parent.verticalCenter
                   width: Math.max(120, parent.width - settingLabel.width - Style.space(32))
                   focus: visible
-                  onVisibleChanged: if (visible) forceActiveFocus()
+                  // Re-seed the text on every entry: typing breaks the binding,
+                  // so without this a rejected commit would leave stale text on
+                  // the next edit.
+                  onVisibleChanged: {
+                    if (visible) {
+                      text = String(root.setting(modelData.key, "") || "")
+                      forceActiveFocus()
+                    }
+                  }
+                  // Modal edit keys: swallow focus-cycling keys (the catcher is
+                  // blocked, so they would otherwise leak to the layer surface);
+                  // Enter/Esc are handled by the onReturnPressed/onEscapePressed
+                  // handlers below; everything else passes through to TextInput.
+                  Keys.onPressed: function(event) {
+                    if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab || event.key === Qt.Key_F1)
+                      event.accepted = true
+                  }
                   text: String(root.setting(modelData.key, "") || "")
                   selectByMouse: true
                   color: root.foreground
@@ -1433,7 +1456,10 @@ Panel {
 
   Process {
     id: browserProcess
-    command: ["xdg-open", service.chatUrl]
+    // No shell: QProcess array form — the URL is a single argv element, never
+    // interpolated by a shell. The service-side scheme allowlist (^https?://)
+    // is the gate; keep both. Fallback covers the pre-resolve window (A-F3).
+    command: ["xdg-open", service.chatUrl || "http://192.168.1.122:18789"]
     running: false
     onExited: function(exitCode) {
       if (exitCode !== 0) console.warn("openclaw browser open failed", exitCode)
