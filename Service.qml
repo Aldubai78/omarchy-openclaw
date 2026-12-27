@@ -141,6 +141,24 @@ Item {
     }
   }
 
+  // The gateway is the source of truth for read state: when the user opens
+  // a session in the Control UI, it marks it read and pushes sessions.changed
+  // with unread=false. Clear local marks + dismiss notifications to match, so
+  // the widget badge follows the browser's red dot in real time. One-way:
+  // the gateway clears our marks; it never re-creates them here.
+  function syncReadStateFromGateway() {
+    var cleared = false
+    var nextUnread = Object.assign({}, unreadBySession)
+    for (var i = 0; i < sessions.length; i++) {
+      var s = sessions[i]
+      var key = String(s.key || "")
+      if (!key || s.unread !== false) continue
+      if (nextUnread[key]) { delete nextUnread[key]; cleared = true }
+      if (notificationTitles[key]) dismissNotificationFor(key)
+    }
+    if (cleared) unreadBySession = nextUnread
+  }
+
   function sendCommand(command) {
     if (!bridge.running || !bridge.stdinEnabled) return false
     bridge.write(JSON.stringify(command) + "\n")
@@ -264,6 +282,7 @@ Item {
       sessions = Array.isArray(msg.sessions) ? msg.sessions : []
       activeCount = Number(msg.activeCount) || 0
       pruneStaleState()
+      syncReadStateFromGateway()
       reconcileSelection()
       return
     }
