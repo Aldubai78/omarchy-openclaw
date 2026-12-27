@@ -22,6 +22,16 @@ Item {
   property string detail: ""
   property string lastError: ""
   property var gatewayInfo: null
+  // http(s) origin derived from the bridge's resolved gateway URL (hello payload).
+  property string chatOrigin: ""
+  // Right-click target: explicit chatUrl setting wins when it is a valid http(s)
+  // URL; otherwise the derived origin; legacy fallback last (pre-hello window).
+  readonly property string chatUrl: {
+    var override = String(setting("chatUrl", "") || "").trim()
+    if (/^https?:\/\//i.test(override)) return override
+    if (/^https?:\/\//i.test(chatOrigin)) return chatOrigin
+    return "http://192.168.1.122:18789"
+  }
   property string pairingRequestId: ""
   property string pairingCommand: ""
 
@@ -70,6 +80,13 @@ Item {
   function setting(name, fallback) {
     var value = settings ? settings[name] : undefined
     return value === undefined || value === null ? fallback : value
+  }
+
+  function httpOriginFrom(wsUrl) {
+    var u = String(wsUrl || "").trim()
+    if (!u) return ""
+    u = u.replace(/^ws/i, "http").replace(/\?.*$/, "").replace(/#.*$/, "")
+    return /^https?:\/\//i.test(u) ? u : ""
   }
 
   function applySettings(value) {
@@ -272,6 +289,7 @@ Item {
 
     if (msg.type === "hello") {
       gatewayInfo = msg
+      chatOrigin = httpOriginFrom(msg.url)
       status = "online"
       lastError = ""
       if (selectedKey) sendCommand({ op: "select", sessionKey: selectedKey })

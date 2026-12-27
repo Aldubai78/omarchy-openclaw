@@ -32,6 +32,8 @@
   "settings.mainOnly": "Uniquement les conversations principales",
   "settings.maxSessions": "Sessions affichées",
   "settings.refresh": "Rafraîchissement de secours (secondes)",
+  "settings.chatUrl": "URL du chat",
+  "settings.auto": "Auto (connexion)",
   "settings.close": "Fermer les paramètres",
   "settings.on": "Oui",
   "settings.off": "Non",

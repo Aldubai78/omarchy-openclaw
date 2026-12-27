@@ -158,6 +158,8 @@ async function resolveSecretRefToken(ref, config) {
   }
 }
 
+let resolvedGatewayUrl = ""; // exposed to the plugin via hello (right-click chat URL derivation)
+
 async function loadGatewayConfig() {
   const configPath =
     process.env.OPENCLAW_CONFIG_PATH || path.join(HOME, ".openclaw", "openclaw.json");
@@ -167,6 +169,7 @@ async function loadGatewayConfig() {
   const url = String(
     process.env.OC_GATEWAY_URL || remote.url || config?.gateway?.url || "ws://127.0.0.1:18789",
   ).trim();
+  resolvedGatewayUrl = url;
   let token = "";
   const candidates = [
     ["OC_GATEWAY_TOKEN", process.env.OC_GATEWAY_TOKEN],
@@ -525,6 +528,7 @@ async function connect() {
         pairing = null;
         emit({
           type: "hello",
+          url: resolvedGatewayUrl,
           protocol: hello?.protocol ?? 4,
           server: hello?.server ?? null,
           auth: hello?.auth ?? null,

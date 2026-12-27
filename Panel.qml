@@ -29,6 +29,7 @@ Panel {
   property bool settingsOpen: false
   property bool helpOpen: false
   property int settingsCursor: 0
+  property bool editingChatUrl: false
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
@@ -38,6 +39,7 @@ Panel {
     { key: "mainConversationsOnly", label: strings.t("settings.mainOnly"), type: "bool", defaultValue: false },
     { key: "maxSessions", label: strings.t("settings.maxSessions"), type: "choice", defaultValue: 20, options: [10, 20, 30, 50, 100] },
     { key: "refreshIntervalSec", label: strings.t("settings.refresh"), type: "choice", defaultValue: 60, options: [30, 60, 120, 300] },
+    { key: "chatUrl", label: strings.t("settings.chatUrl"), type: "string", defaultValue: "" },
     { key: "close", label: strings.t("settings.close"), type: "action" }
   ]
 
@@ -279,6 +281,10 @@ Panel {
   function settingDisplay(row) {
     if (row.type === "bool") return root.setting(row.key, row.defaultValue) ? strings.t("settings.on") : strings.t("settings.off")
     if (row.type === "choice") return String(root.setting(row.key, row.defaultValue))
+    if (row.type === "string") {
+      var v = String(root.setting(row.key, "") || "").trim()
+      return v ? v : strings.t("settings.auto")
+    }
     return ""
   }
 
@@ -297,6 +303,25 @@ Panel {
       if (position < 0) position = 0
       persistSetting(row.key, options[(position + 1) % options.length])
     }
+    if (row.type === "string") {
+      root.editingChatUrl = row.key === "chatUrl"
+      return
+    }
+  }
+
+  // Commit the chat URL editor: empty clears (auto); non-empty must be http(s),
+  // anything else is rejected silently (the service-side validation is the real
+  // gate — this just keeps the displayed value honest).
+  function commitChatUrlEdit(text) {
+    root.editingChatUrl = false
+    var v = String(text || "").trim()
+    if (v === "" || /^https?:\/\//i.test(v)) persistSetting("chatUrl", v)
+    Qt.callLater(function() { catcher.forceActiveFocus() })
+  }
+
+  function cancelChatUrlEdit() {
+    root.editingChatUrl = false
+    Qt.callLater(function() { catcher.forceActiveFocus() })
   }
 
   function moveSettings(dy) {
@@ -1187,6 +1212,14 @@ Panel {
                 Keys.priority: Keys.BeforeItem
                 onAccepted: root.submit()
                 Keys.onPressed: function(event) {
+                  if (root.editingChatUrl) {
+                    // Modal edit: swallow focus-cycling keys, pass everything
+                    // else through to the focused TextInput (Enter/Esc handled
+                    // there; unaccepted keys keep flowing down the chain).
+                    if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab || event.key === Qt.Key_F1)
+                      event.accepted = true
+                    return
+                  }
                   if (event.key === Qt.Key_F1) {
                     root.toggleHelp()
                     event.accepted = true
@@ -1304,6 +1337,7 @@ Panel {
 
                 Text {
                   id: settingValue
+                  visible: !(modelData.type === "string" && root.editingChatUrl && index === root.settingsCursor)
                   anchors.right: parent.right
                   anchors.rightMargin: Style.space(8)
                   anchors.verticalCenter: parent.verticalCenter
@@ -1317,11 +1351,31 @@ Panel {
 
                 MouseArea {
                   anchors.fill: parent
+                  enabled: !root.editingChatUrl
                   cursorShape: Qt.PointingHandCursor
                   onClicked: {
                     root.settingsCursor = index
                     root.toggleSetting(index)
                   }
+                }
+
+                TextInput {
+                  id: chatUrlInput
+                  visible: modelData.type === "string" && root.editingChatUrl && index === root.settingsCursor
+                  anchors.right: parent.right
+                  anchors.rightMargin: Style.space(8)
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: Math.max(120, parent.width - settingLabel.width - Style.space(32))
+                  focus: visible
+                  onVisibleChanged: if (visible) forceActiveFocus()
+                  text: String(root.setting(modelData.key, "") || "")
+                  selectByMouse: true
+                  color: root.foreground
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.body
+                  Keys.onReturnPressed: root.commitChatUrlEdit(text)
+                  Keys.onEnterPressed: root.commitChatUrlEdit(text)
+                  Keys.onEscapePressed: root.cancelChatUrlEdit()
                 }
               }
             }
@@ -1379,7 +1433,7 @@ Panel {
 
   Process {
     id: browserProcess
-    command: ["xdg-open", "http://192.168.1.122:18789"]
+    command: ["xdg-open", service.chatUrl]
     running: false
     onExited: function(exitCode) {
       if (exitCode !== 0) console.warn("openclaw browser open failed", exitCode)

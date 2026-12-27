@@ -32,6 +32,8 @@
   "settings.mainOnly": "Only main conversations",
   "settings.maxSessions": "Sessions shown",
   "settings.refresh": "Fallback refresh (seconds)",
+  "settings.chatUrl": "Chat URL",
+  "settings.auto": "Auto (from connection)",
   "settings.close": "Close settings",
   "settings.on": "On",
   "settings.off": "Off",
