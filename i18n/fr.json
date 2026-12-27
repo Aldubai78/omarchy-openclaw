@@ -48,6 +48,7 @@
   "help.help": "Afficher cette aide",
   "help.close": "Fermer le menu ou le panneau",
   "help.rightClick": "Ouvrir la page de chat OpenClaw dans le navigateur",
+  "widget.snipTooltip": "Capturer une zone de l'écran (faites glisser pour sélectionner)",
   "help.global": "Ouvrir/fermer OpenClaw depuis n'importe où",
   "panel.active": { "one": "%1 actif", "other": "%1 actifs" },
   "panel.unread": { "one": "%1 non lu", "other": "%1 non lus" },

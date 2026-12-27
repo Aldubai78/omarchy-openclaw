@@ -20,7 +20,7 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property bool notificationsEnabled: root.setting("notifications", true) !== false
 
-  implicitWidth: button.implicitWidth
+  implicitWidth: button.implicitWidth + snipButton.implicitWidth + Style.space(2)
   implicitHeight: button.implicitHeight
 
   property string focusSection: "sessions"
@@ -400,7 +400,9 @@ Panel {
 
   WidgetButton {
     id: button
-    anchors.fill: parent
+    anchors.left: parent.left
+    anchors.verticalCenter: parent.verticalCenter
+    height: parent.height
     bar: root.bar
     text: " "
     fixedWidth: root.bar && root.bar.vertical ? -1 : content.implicitWidth + Style.space(16)
@@ -450,6 +452,34 @@ Panel {
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption
         font.bold: true
+      }
+    }
+  }
+
+  WidgetButton {
+    id: snipButton
+    anchors.left: button.right
+    anchors.leftMargin: Style.space(2)
+    anchors.verticalCenter: parent.verticalCenter
+    height: parent.height
+    bar: root.bar
+    text: " "
+    fixedWidth: root.bar && root.bar.vertical ? -1 : Style.space(30)
+    tooltipText: strings.t("widget.snipTooltip")
+    onPressed: function(buttonCode) {
+      if (buttonCode === Qt.LeftButton) snipProcess.running = true
+    }
+
+    Row {
+      id: snipContent
+      anchors.centerIn: parent
+      TintedIcon {
+        width: Style.space(15)
+        height: width
+        anchors.verticalCenter: parent.verticalCenter
+        iconSize: width
+        source: Qt.resolvedUrl("assets/snip.svg")
+        color: root.foreground
       }
     }
   }
@@ -1353,6 +1383,15 @@ Panel {
     running: false
     onExited: function(exitCode) {
       if (exitCode !== 0) console.warn("openclaw browser open failed", exitCode)
+    }
+  }
+
+  Process {
+    id: snipProcess
+    command: ["omasnap"]
+    running: false
+    onExited: function(exitCode) {
+      if (exitCode !== 0) console.warn("openclaw snip capture failed", exitCode)
     }
   }
 }
